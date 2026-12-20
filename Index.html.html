@@ -1,0 +1,2603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shopping list</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- React 18 UMD & Babel Standalone -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+    /* Custom subtle scrollbars for modals and tables */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen antialiased">
+  <!-- Global runtime diagnostic banner container (visible only on uncaught errors) -->
+  <div id="global-error-banner" class="hidden fixed top-0 inset-x-0 z-[100] bg-rose-600 text-white px-4 py-3 text-xs font-medium shadow-lg">
+    <div class="max-w-5xl mx-auto flex items-center justify-between gap-4">
+      <span id="global-error-text">An unexpected error occurred.</span>
+      <button onclick="document.getElementById('global-error-banner').classList.add('hidden')" class="px-2 py-1 bg-rose-700 hover:bg-rose-800 rounded-lg font-bold shrink-0">Dismiss</button>
+    </div>
+  </div>
+
+  <!-- React Root -->
+  <div id="root"></div>
+
+  <!-- Global Error Handlers -->
+  <script>
+    (function () {
+      function showGlobalError(msg) {
+        try {
+          var banner = document.getElementById('global-error-banner');
+          var text = document.getElementById('global-error-text');
+          if (banner && text) {
+            text.textContent = 'Diagnostic: ' + msg;
+            banner.classList.remove('hidden');
+          }
+        } catch (e) {}
+      }
+      window.onerror = function (message, source, lineno, colno, error) {
+        showGlobalError((message || 'Script error') + (lineno ? ' (line ' + lineno + ')' : ''));
+        return false;
+      };
+      window.onunhandledrejection = function (event) {
+        var reason = event && event.reason ? (event.reason.message || String(event.reason)) : 'Unhandled promise rejection';
+        showGlobalError(reason);
+      };
+    })();
+  </script>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo, useRef, Component } = React;
+
+    /* =========================================================================
+       1. INLINE SVG ICONS (Zero external icon library dependencies)
+       ========================================================================= */
+    function Icon({ name, className = "w-4 h-4" }) {
+      const common = {
+        className,
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: 2,
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
+        viewBox: "0 0 24 24",
+        "aria-hidden": "true"
+      };
+      switch (name) {
+        case "cart":
+          return (<svg {...common}><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>);
+        case "plus":
+          return (<svg {...common}><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>);
+        case "trash":
+          return (<svg {...common}><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>);
+        case "store":
+          return (<svg {...common}><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>);
+        case "layers":
+          return (<svg {...common}><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>);
+        case "upload":
+          return (<svg {...common}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>);
+        case "key":
+          return (<svg {...common}><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>);
+        case "help":
+          return (<svg {...common}><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>);
+        case "users":
+          return (<svg {...common}><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>);
+        case "utensils":
+          return (<svg {...common}><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>);
+        case "camera":
+          return (<svg {...common}><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>);
+        case "link":
+          return (<svg {...common}><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>);
+        case "share":
+          return (<svg {...common}><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>);
+        case "check":
+          return (<svg {...common}><polyline points="20 6 9 17 4 12"/></svg>);
+        case "x":
+          return (<svg {...common}><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>);
+        case "copy":
+          return (<svg {...common}><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>);
+        case "eye":
+          return (<svg {...common}><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>);
+        case "eye-off":
+          return (<svg {...common}><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>);
+        case "alert":
+          return (<svg {...common}><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>);
+        default:
+          return (<svg {...common}><circle cx="12" cy="12" r="9"/></svg>);
+      }
+    }
+
+    /* =========================================================================
+       2. ERROR BOUNDARY
+       ========================================================================= */
+    class ErrorBoundary extends Component {
+      constructor(props) {
+        super(props);
+        this.state = { hasError: false, error: null };
+      }
+      static getDerivedStateFromError(error) {
+        return { hasError: true, error };
+      }
+      componentDidCatch(error, info) {
+        console.error("App ErrorBoundary caught:", error, info);
+      }
+      render() {
+        if (this.state.hasError) {
+          return (
+            <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50">
+              <div className="max-w-md w-full bg-white border border-rose-200 rounded-2xl p-6 shadow-sm space-y-4">
+                <h2 className="text-lg font-extrabold text-rose-700">Something went wrong</h2>
+                <p className="text-sm text-slate-600">
+                  {this.state.error ? String(this.state.error.message || this.state.error) : "Unknown rendering error."}
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => window.location.reload()}
+                    className="px-4 py-2 text-xs font-bold bg-slate-900 text-white rounded-xl"
+                  >
+                    Reload page
+                  </button>
+                  <button
+                    onClick={() => {
+                      try { localStorage.removeItem("shopping_list_app_v8"); } catch (e) {}
+                      window.location.reload();
+                    }}
+                    className="px-4 py-2 text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200 rounded-xl"
+                  >
+                    Reset saved data
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        }
+        return this.props.children;
+      }
+    }
+
+    /* =========================================================================
+       3. STORAGE KEYS & SAFE LOCALSTORAGE HELPERS
+       ========================================================================= */
+    const STORAGE_KEY = "shopping_list_app_v8";
+    const LEGACY_KEYS = ["shopping_list_app_v7", "shopping_list_app_v6", "shopping_list_app_v5"];
+    const API_KEY_STORAGE = "gemini_api_key";
+    const ROOM_STORAGE_KEY = "shopping_list_room_code";
+
+    function checkLocalStorageAvailable() {
+      try {
+        const testKey = "__sl_test__";
+        window.localStorage.setItem(testKey, "1");
+        window.localStorage.removeItem(testKey);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function safeGetStorage(key) {
+      try { return window.localStorage.getItem(key); } catch (e) { return null; }
+    }
+
+    function safeSetStorage(key, value) {
+      try { window.localStorage.setItem(key, value); return true; } catch (e) { return false; }
+    }
+
+    function safeRemoveStorage(key) {
+      try { window.localStorage.removeItem(key); return true; } catch (e) { return false; }
+    }
+
+    function uid(prefix = "id") {
+      return prefix + "_" + Math.random().toString(36).slice(2, 9) + "_" + Date.now().toString(36);
+    }
+
+    /* =========================================================================
+       4. DEFAULT DEPARTMENTS, STORES, HOUSEHOLD MEMBERS & SEEDED ITEMS
+       ========================================================================= */
+    const DEFAULT_DEPARTMENTS = [
+      "Meat",
+      "Produce",
+      "Dairy & refrigerated",
+      "Frozen",
+      "Pantry",
+      "Baking",
+      "Pantry — herbs & spices",
+      "Miscellaneous",
+      "Pharmacy",
+      "Household"
+    ];
+
+    const DEFAULT_STORES = [
+      "Costco",
+      "Kroger",
+      "Meijer",
+      "BJ's",
+      "Amazon online",
+      "CVS"
+    ];
+
+    const DEFAULT_MEMBERS = ["MIL"];
+
+    const RAW_SEEDED_ITEMS = [
+      // Meat
+      ["Meat", "Prime rib roast", "bone-in or boneless", true, "Costco"],
+      ["Meat", "Sausage", "", false, "Kroger"],
+      ["Meat", "Hamburger", "", false, "BJ's"],
+      ["Meat", "Filet", "", true, ""],
+      ["Meat", "Pot Roast", "", false, ""],
+      ["Meat", "Thin sliced steak", "", true, ""],
+      ["Meat", "Chicken breast", "", true, ""],
+      ["Meat", "Hot dogs", "", true, ""],
+      ["Meat", "Ribs", "", true, ""],
+      // Produce
+      ["Produce", "Fresh green beans", "2 lb", true, "BJ's"],
+      ["Produce", "Carrots", "2 lb", true, "Kroger"],
+      ["Produce", "Baby spinach", "8 oz", true, "Kroger"],
+      ["Produce", "Honeycrisp apples", "2", true, "Kroger"],
+      ["Produce", "Ripe pears", "2", false, ""],
+      ["Produce", "Pomegranate or pomegranate arils", "", true, "Kroger"],
+      ["Produce", "Fresh garlic", "", true, ""],
+      ["Produce", "Fresh rosemary", "", true, "Kroger"],
+      ["Produce", "Fresh thyme", "", true, "Kroger"],
+      ["Produce", "Cauliflower", "", true, "Kroger"],
+      ["Produce", "Lemons", "", true, "BJ's"],
+      ["Produce", "Tomatoes", "", true, ""],
+      ["Produce", "Bananas", "", false, ""],
+      ["Produce", "Sweat onion", "", false, ""],
+      ["Produce", "Red onion", "", false, ""],
+      // Dairy & refrigerated
+      ["Dairy & refrigerated", "Butter", "at least 2 lb — for cooking and baking", true, "BJ's"],
+      ["Dairy & refrigerated", "Sour cream", "16 oz", true, "Kroger"],
+      ["Dairy & refrigerated", "Shredded sharp cheddar", "2 cups", true, "BJ's"],
+      ["Dairy & refrigerated", "Parmesan cheese", "block for salad shavings", false, "Meijer"],
+      ["Dairy & refrigerated", "Eggs", "", true, "BJ's"],
+      ["Dairy & refrigerated", "Milk", "", false, "BJ's"],
+      ["Dairy & refrigerated", "Lactaid milk", "", true, "BJ's"],
+      ["Dairy & refrigerated", "Veggie dip", "", true, "Kroger"],
+      ["Dairy & refrigerated", "Cream", "", false, "Kroger"],
+      ["Dairy & refrigerated", "Orange juice", "", true, "Kroger"],
+      // Frozen
+      ["Frozen", "Frozen shredded hash browns", "30–32 oz", true, "Kroger"],
+      ["Frozen", "Frozen peas", "", true, "Meijer"],
+      ["Frozen", "Frozen corn", "", true, "Meijer"],
+      ["Frozen", "Ice cream", "", false, "Kroger"],
+      ["Frozen", "Pizza", "", false, "Costco"],
+      // Pantry
+      ["Pantry", "Cream of chicken soup", "1 can", false, "Kroger"],
+      ["Pantry", "Cornflakes", "for funeral potato topping", true, "Kroger"],
+      ["Pantry", "Slivered almonds", "", true, "Kroger"],
+      ["Pantry", "Pecans", "", true, "Kroger"],
+      ["Pantry", "Olive oil", "", true, "Costco"],
+      ["Pantry", "Dijon mustard", "", false, "Kroger"],
+      ["Pantry", "Maple syrup", "", false, "Costco"],
+      ["Pantry", "Apple cider vinegar", "", false, "Kroger"],
+      ["Pantry", "Balsamic vinegar", "", false, "Kroger"],
+      ["Pantry", "Beef broth or stock", "", true, "Kroger"],
+      ["Pantry", "Worcestershire sauce", "", false, "Costco"],
+      ["Pantry", "Red wine", "optional for au jus", true, "Kroger"],
+      ["Pantry", "Mayo", "", true, ""],
+      ["Pantry", "Miracle Whip", "", true, ""],
+      ["Pantry", "Evaporated Milk", "", true, ""],
+      ["Pantry", "Sweeten condensed milk", "", true, ""],
+      ["Pantry", "Canned corn", "", true, ""],
+      ["Pantry", "Tomato sauce", "", true, ""],
+      ["Pantry", "Tomato paste", "", true, ""],
+      ["Pantry", "Cheerios", "", false, ""],
+      ["Pantry", "Tea", "", false, ""],
+      ["Pantry", "Canned tomatoes", "", false, ""],
+      // Baking
+      ["Baking", "All-purpose flour", "", true, ""],
+      ["Baking", "Bread flour", "", true, ""],
+      ["Baking", "Brown sugar", "", true, "Kroger"],
+      ["Baking", "Yeast", "", false, ""],
+      ["Baking", "Chocolate chips", "", true, "Kroger"],
+      ["Baking", "Stevia", "", true, "BJ's"],
+      ["Baking", "Sugar", "", false, ""],
+      ["Baking", "Baking soda", "", true, ""],
+      ["Baking", "Baking powder", "", true, ""],
+      ["Baking", "Corn starch", "", true, ""],
+      // Pantry — herbs & spices
+      ["Pantry — herbs & spices", "Salt", "", true, "Kroger"],
+      ["Pantry — herbs & spices", "Black pepper", "", true, "Kroger"],
+      ["Pantry — herbs & spices", "Garlic powder", "", false, ""],
+      ["Pantry — herbs & spices", "Onion powder", "", false, ""],
+      ["Pantry — herbs & spices", "Paprika", "", false, ""],
+      ["Pantry — herbs & spices", "Smoked paprika", "", false, ""],
+      ["Pantry — herbs & spices", "Chili powder", "", false, ""],
+      ["Pantry — herbs & spices", "Ground cumin", "", false, ""],
+      ["Pantry — herbs & spices", "Dried oregano", "", false, ""],
+      ["Pantry — herbs & spices", "Dried basil", "", false, ""],
+      ["Pantry — herbs & spices", "Dried thyme", "", false, ""],
+      ["Pantry — herbs & spices", "Dried parsley", "", false, ""],
+      ["Pantry — herbs & spices", "Dried rosemary", "", false, ""],
+      ["Pantry — herbs & spices", "Italian seasoning", "", false, ""],
+      ["Pantry — herbs & spices", "Bay leaves", "", false, ""],
+      ["Pantry — herbs & spices", "Ground cinnamon", "", false, ""],
+      ["Pantry — herbs & spices", "Ground nutmeg", "", false, ""],
+      ["Pantry — herbs & spices", "Ground ginger", "", false, ""],
+      ["Pantry — herbs & spices", "Turmeric", "", false, ""],
+      ["Pantry — herbs & spices", "Curry powder", "", false, ""],
+      ["Pantry — herbs & spices", "Cayenne pepper", "", false, ""],
+      ["Pantry — herbs & spices", "Crushed red pepper flakes", "", false, ""],
+      // Household
+      ["Household", "Paper towels", "", false, ""],
+      ["Household", "Toilet paper", "", false, ""],
+      ["Household", "Tissues", "", false, ""],
+      ["Household", "Napkins", "", false, ""],
+      ["Household", "Dish soap", "", false, ""],
+      ["Household", "Dishwasher detergent", "", false, ""],
+      ["Household", "Laundry detergent", "", false, ""],
+      ["Household", "Fabric softener", "", false, ""],
+      ["Household", "All-purpose cleaner", "", false, ""],
+      ["Household", "Disinfecting wipes", "", false, ""],
+      ["Household", "Sponges", "", false, ""],
+      ["Household", "Hand soap", "", false, ""],
+      ["Household", "Trash bags", "", false, ""],
+      ["Household", "Aluminum foil", "", false, ""],
+      ["Household", "Plastic wrap", "", false, ""],
+      ["Household", "Parchment paper", "", false, ""],
+      ["Household", "Ziploc storage bags", "", false, ""],
+      ["Household", "Batteries", "", false, ""],
+      ["Household", "Light bulbs", "", false, ""],
+      // Miscellaneous
+      ["Miscellaneous", "Coke Zero", "", true, ""],
+      // Pharmacy
+      ["Pharmacy", "Alieve", "", true, "BJ's"]
+    ];
+
+    function buildSeededItems() {
+      return RAW_SEEDED_ITEMS.map(([department, name, qtyNote, need, store], idx) => ({
+        id: "seed_" + idx,
+        department,
+        name,
+        qtyNote,
+        need,
+        store,
+        checked: false
+      }));
+    }
+
+    function buildSeededOtherMembers() {
+      return [
+        {
+          id: "mil_0",
+          memberName: "MIL",
+          name: "Collagen",
+          qtyNote: "",
+          store: "Kroger",
+          payWith: "SS supplemental card",
+          need: true,
+          checked: false
+        }
+      ];
+    }
+
+    function buildStarterRecipes() {
+      return [
+        {
+          id: "rec_primerib",
+          title: "Garlic Herb Prime Rib Roast",
+          source: "Manual",
+          planned: false,
+          ingredients: [
+            { name: "Prime rib roast", qtyNote: "bone-in or boneless", department: "Meat" },
+            { name: "Fresh garlic", qtyNote: "1 head", department: "Produce" },
+            { name: "Fresh rosemary", qtyNote: "1 bunch", department: "Produce" },
+            { name: "Fresh thyme", qtyNote: "1 bunch", department: "Produce" },
+            { name: "Butter", qtyNote: "1 cup softened", department: "Dairy & refrigerated" },
+            { name: "Beef broth or stock", qtyNote: "for au jus", department: "Pantry" },
+            { name: "Red wine", qtyNote: "optional for au jus", department: "Pantry" },
+            { name: "Salt", qtyNote: "to taste", department: "Pantry — herbs & spices" },
+            { name: "Black pepper", qtyNote: "to taste", department: "Pantry — herbs & spices" }
+          ]
+        },
+        {
+          id: "rec_funeral_potatoes",
+          title: "Funeral Potatoes",
+          source: "Manual",
+          planned: false,
+          ingredients: [
+            { name: "Frozen shredded hash browns", qtyNote: "30–32 oz", department: "Frozen" },
+            { name: "Sour cream", qtyNote: "16 oz", department: "Dairy & refrigerated" },
+            { name: "Shredded sharp cheddar", qtyNote: "2 cups", department: "Dairy & refrigerated" },
+            { name: "Cream of chicken soup", qtyNote: "1 can", department: "Pantry" },
+            { name: "Butter", qtyNote: "1/2 cup melted", department: "Dairy & refrigerated" },
+            { name: "Cornflakes", qtyNote: "for topping", department: "Pantry" }
+          ]
+        },
+        {
+          id: "rec_spinach_salad",
+          title: "Apple, Pear & Pomegranate Spinach Salad",
+          source: "Manual",
+          planned: false,
+          ingredients: [
+            { name: "Baby spinach", qtyNote: "8 oz", department: "Produce" },
+            { name: "Honeycrisp apples", qtyNote: "2", department: "Produce" },
+            { name: "Ripe pears", qtyNote: "2", department: "Produce" },
+            { name: "Pomegranate or pomegranate arils", qtyNote: "1/2 cup", department: "Produce" },
+            { name: "Slivered almonds", qtyNote: "1/2 cup", department: "Pantry" },
+            { name: "Parmesan cheese", qtyNote: "shaved", department: "Dairy & refrigerated" },
+            { name: "Olive oil", qtyNote: "3 tbsp", department: "Pantry" },
+            { name: "Apple cider vinegar", qtyNote: "2 tbsp", department: "Pantry" },
+            { name: "Dijon mustard", qtyNote: "1 tsp", department: "Pantry" },
+            { name: "Maple syrup", qtyNote: "1 tbsp", department: "Pantry" }
+          ]
+        }
+      ];
+    }
+
+    /* =========================================================================
+       5. SMART DEPARTMENT AUTO-CATEGORIZATION
+       ========================================================================= */
+    function guessDepartment(name = "", availableDepts = DEFAULT_DEPARTMENTS) {
+      const s = String(name || "").toLowerCase();
+      const pick = (dept) => (availableDepts.includes(dept) ? dept : availableDepts[0] || "Miscellaneous");
+
+      if (/(garlic powder|onion powder|paprika|cumin|oregano|basil|dried thyme|dried parsley|dried rosemary|italian seasoning|bay leav|cinnamon|nutmeg|ginger|turmeric|curry|cayenne|red pepper flake|\bsalt\b|black pepper|spice|seasoning)/.test(s)) {
+        return pick("Pantry — herbs & spices");
+      }
+      if (/(prime rib|roast|steak|filet|hamburger|ground beef|beef|chicken|pork|sausage|bacon|hot dog|ribs|turkey|salmon|shrimp|fish|meat)/.test(s)) {
+        return pick("Meat");
+      }
+      if (/(flour|sugar|yeast|chocolate chip|stevia|baking soda|baking powder|corn starch|cornstarch|vanilla extract|cocoa)/.test(s)) {
+        return pick("Baking");
+      }
+      if (/(frozen|hash brown|ice cream|pizza|peas|popsicle)/.test(s)) {
+        return pick("Frozen");
+      }
+      if (/(butter|sour cream|cheddar|parmesan|cheese|egg|milk|cream|orange juice|yogurt|dip|lactaid)/.test(s)) {
+        return pick("Dairy & refrigerated");
+      }
+      if (/(green bean|carrot|spinach|apple|pear|pomegranate|garlic|rosemary|thyme|cauliflower|lemon|lime|tomato\b|tomatoes|banana|onion|lettuce|celery|pepper|potato|mushroom|herb|avocado|berry)/.test(s)) {
+        return pick("Produce");
+      }
+      if (/(paper towel|toilet paper|tissue|napkin|dish soap|detergent|fabric softener|cleaner|wipe|sponge|hand soap|trash bag|foil|plastic wrap|parchment|ziploc|batter|light bulb)/.test(s)) {
+        return pick("Household");
+      }
+      if (/(alieve|aleve|advil|tylenol|ibuprofen|vitamin|medicine|bandage|pharmacy|collagen)/.test(s)) {
+        return pick("Pharmacy");
+      }
+      if (/(soup|cornflake|almond|pecan|walnut|olive oil|oil|mustard|maple syrup|vinegar|broth|stock|worcestershire|wine|mayo|miracle whip|evaporated|condensed|canned|tomato sauce|tomato paste|cheerios|cereal|tea|coffee|pasta|rice|bean|bread)/.test(s)) {
+        return pick("Pantry");
+      }
+      return pick("Miscellaneous");
+    }
+
+    /* =========================================================================
+       6. CSV PARSER & LOCAL RECIPE TEXT PARSER
+       ========================================================================= */
+    function parseCSVText(text) {
+      const rows = [];
+      let row = [];
+      let cell = "";
+      let inQuotes = false;
+      const cleanText = String(text || "").replace(/^\uFEFF/, "").replace(/â€”/g, "—").replace(/â€“/g, "–");
+
+      for (let i = 0; i < cleanText.length; i++) {
+        const ch = cleanText[i];
+        const next = cleanText[i + 1];
+        if (inQuotes) {
+          if (ch === '"' && next === '"') {
+            cell += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            cell += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ",") {
+            row.push(cell.trim());
+            cell = "";
+          } else if (ch === "\n") {
+            row.push(cell.trim());
+            if (row.some((c) => c !== "")) rows.push(row);
+            row = [];
+            cell = "";
+          } else if (ch !== "\r") {
+            cell += ch;
+          }
+        }
+      }
+      row.push(cell.trim());
+      if (row.some((c) => c !== "")) rows.push(row);
+      return rows;
+    }
+
+    function normalizeDeptName(raw, existingDepts) {
+      const clean = String(raw || "").trim().replace(/â€”/g, "—");
+      if (!clean) return "Miscellaneous";
+      const match = existingDepts.find((d) => d.toLowerCase() === clean.toLowerCase());
+      return match || clean;
+    }
+
+    function parsePastedRecipeLocally(rawText, availableDepts) {
+      const lines = String(rawText || "")
+        .split(/\r?\n/)
+        .map((l) => l.replace(/^[\s\-*•☐☑✓✔\d\.\)\]]+/, "").trim())
+        .filter((l) => l.length > 1 && !/^ingredients:?$/i.test(l));
+
+      let title = "Imported Recipe";
+      let startIdx = 0;
+      if (lines.length > 1 && lines[0].length < 70 && !/\d+\s*(cup|tbsp|tsp|oz|lb|g|kg|can|clove)/i.test(lines[0])) {
+        title = lines[0];
+        startIdx = 1;
+      }
+
+      const ingredients = lines.slice(startIdx).map((line) => {
+        const qtyMatch = line.match(/^([\d\/\.\s\-–]+(?:cups?|tbsp|tsp|tablespoons?|teaspoons?|oz|ounces?|lbs?|pounds?|cans?|cloves?|pinch|dash|bunch|pkg|packages?|slices?)?)\s+(.+)$/i);
+        if (qtyMatch && qtyMatch[1].trim() && qtyMatch[2].trim()) {
+          const name = qtyMatch[2].trim();
+          return {
+            name,
+            qtyNote: qtyMatch[1].trim(),
+            department: guessDepartment(name, availableDepts)
+          };
+        }
+        return {
+          name: line,
+          qtyNote: "",
+          department: guessDepartment(line, availableDepts)
+        };
+      });
+
+      return { title, ingredients };
+    }
+
+    function maskApiKey(key) {
+      if (!key) return "";
+      if (key.length <= 8) return "••••" + key.slice(-2);
+      return key.slice(0, 4) + "••••" + key.slice(-4);
+    }
+
+    function copyTextFallback(text) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    /* =========================================================================
+       7. MAIN APPLICATION
+       ========================================================================= */
+    function ShoppingListApp() {
+      const storageAvailable = useMemo(() => checkLocalStorageAvailable(), []);
+
+      // Load initial state with v8 -> v7/v6/v5 migration
+      const loadInitialState = () => {
+        try {
+          let raw = safeGetStorage(STORAGE_KEY);
+          if (!raw) {
+            for (const lk of LEGACY_KEYS) {
+              const legacyRaw = safeGetStorage(lk);
+              if (legacyRaw) { raw = legacyRaw; break; }
+            }
+          }
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && Array.isArray(parsed.items)) {
+              const otherMembers = Array.isArray(parsed.otherHouseholdItems)
+                ? parsed.otherHouseholdItems
+                : Array.isArray(parsed.milItems)
+                  ? parsed.milItems.map((m) => ({ ...m, memberName: m.memberName || "MIL" }))
+                  : buildSeededOtherMembers();
+              return {
+                departments: Array.isArray(parsed.departments) && parsed.departments.length ? parsed.departments : DEFAULT_DEPARTMENTS,
+                stores: Array.isArray(parsed.stores) && parsed.stores.length ? parsed.stores : DEFAULT_STORES,
+                householdMembers: Array.isArray(parsed.householdMembers) && parsed.householdMembers.length ? parsed.householdMembers : DEFAULT_MEMBERS,
+                items: parsed.items,
+                otherHouseholdItems: otherMembers,
+                recipes: Array.isArray(parsed.recipes) && parsed.recipes.length ? parsed.recipes : buildStarterRecipes()
+              };
+            }
+          }
+        } catch (e) {
+          console.warn("Could not parse saved shopping list state:", e);
+        }
+        return {
+          departments: [...DEFAULT_DEPARTMENTS],
+          stores: [...DEFAULT_STORES],
+          householdMembers: [...DEFAULT_MEMBERS],
+          items: buildSeededItems(),
+          otherHouseholdItems: buildSeededOtherMembers(),
+          recipes: buildStarterRecipes()
+        };
+      };
+
+      const initial = useMemo(() => loadInitialState(), []);
+
+      // Core data state
+      const [departments, setDepartments] = useState(initial.departments);
+      const [stores, setStores] = useState(initial.stores);
+      const [householdMembers, setHouseholdMembers] = useState(initial.householdMembers);
+      const [items, setItems] = useState(initial.items);
+      const [otherHouseholdItems, setOtherHouseholdItems] = useState(initial.otherHouseholdItems);
+      const [recipes, setRecipes] = useState(initial.recipes);
+
+      // UI & View state
+      const [activeTab, setActiveTab] = useState("shopping"); // "shopping" | "mealplan"
+      const [viewMode, setViewMode] = useState("department"); // "department" | "store"
+      const [onlyNeeded, setOnlyNeeded] = useState(false);
+      const [storeFilter, setStoreFilter] = useState("ALL"); // "ALL" | "__UNASSIGNED__" | storeName
+
+      // Toast notification state
+      const [toast, setToast] = useState(null);
+      const toastTimerRef = useRef(null);
+      const showToast = (message, type = "success") => {
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        setToast({ message, type });
+        toastTimerRef.current = setTimeout(() => {
+          setToast(null);
+          toastTimerRef.current = null;
+        }, 3200);
+      };
+      useEffect(() => () => { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); }, []);
+
+      // Add-item form state
+      const [newItemName, setNewItemName] = useState("");
+      const [newItemNote, setNewItemNote] = useState("");
+      const [newItemDept, setNewItemDept] = useState(initial.departments[0] || "Meat");
+      const [newItemStore, setNewItemStore] = useState("");
+
+      // Add Other Household Member item state
+      const [newMemberName, setNewMemberName] = useState(initial.householdMembers[0] || "MIL");
+      const [newMemberItem, setNewMemberItem] = useState("");
+      const [newMemberNote, setNewMemberNote] = useState("");
+      const [newMemberStore, setNewMemberStore] = useState("");
+      const [newMemberPayWith, setNewMemberPayWith] = useState("SS supplemental card");
+
+      // Sync / Room code badge state
+      const [roomCode, setRoomCode] = useState(() => safeGetStorage(ROOM_STORAGE_KEY) || "FAMILY");
+      const [showShareModal, setShowShareModal] = useState(false);
+      const [roomDraft, setRoomDraft] = useState(roomCode);
+      const [syncStatus, setSyncStatus] = useState("local"); // "local" | "connected"
+
+      // Gemini API Key state
+      const [geminiKey, setGeminiKey] = useState(() => safeGetStorage(API_KEY_STORAGE) || "");
+      const [showApiKeyModal, setShowApiKeyModal] = useState(false);
+      const [apiKeyInput, setApiKeyInput] = useState(() => safeGetStorage(API_KEY_STORAGE) || "");
+      const [showApiKeyText, setShowApiKeyText] = useState(false);
+      const [apiKeySavedMsg, setApiKeySavedMsg] = useState(false);
+
+      // Modals
+      const [showDeptsModal, setShowDeptsModal] = useState(false);
+      const [newDeptDraft, setNewDeptDraft] = useState("");
+      const [manageDeptError, setManageDeptError] = useState("");
+
+      const [showStoresModal, setShowStoresModal] = useState(false);
+      const [newStoreDraft, setNewStoreDraft] = useState("");
+      const [manageStoreError, setManageStoreError] = useState("");
+
+      const [showMembersModal, setShowMembersModal] = useState(false);
+      const [newMemberDraft, setNewMemberDraft] = useState("");
+      const [editingMember, setEditingMember] = useState(null);
+      const [editingMemberValue, setEditingMemberValue] = useState("");
+      const [manageMemberError, setManageMemberError] = useState("");
+
+      // Manual modal state
+      const [showManualModal, setShowManualModal] = useState(false);
+      const [manualSection, setManualSection] = useState("start");
+      const [confirmResetDefault, setConfirmResetDefault] = useState(false);
+
+      // CSV Import modal state
+      const csvInputRef = useRef(null);
+      const [csvPreview, setCsvPreview] = useState(null);
+
+      // Recipe Modals & state
+      const photoInputRef = useRef(null);
+      const [expandedRecipeIds, setExpandedRecipeIds] = useState({});
+      const [makeRecipeModal, setMakeRecipeModal] = useState(null); // { recipe, step: "ask" | "review", rows: [] }
+      const [showLinkModal, setShowLinkModal] = useState(false);
+      const [linkModalTab, setLinkModalTab] = useState("url"); // "url" | "paste"
+      const [recipeUrlInput, setRecipeUrlInput] = useState("");
+      const [recipePasteInput, setRecipePasteInput] = useState("");
+      const [recipeLoading, setRecipeLoading] = useState(false);
+      const [linkFetchError, setLinkFetchError] = useState("");
+
+      // Persist state to localStorage
+      useEffect(() => {
+        const payload = JSON.stringify({
+          departments,
+          stores,
+          householdMembers,
+          items,
+          otherHouseholdItems,
+          recipes
+        });
+        safeSetStorage(STORAGE_KEY, payload);
+      }, [departments, stores, householdMembers, items, otherHouseholdItems, recipes]);
+
+      /* =======================================================================
+         8. PROGRESS STATS & FILTERED VIEWS
+         ======================================================================= */
+      const neededItems = useMemo(() => items.filter((i) => i.need), [items]);
+      const checkedTotalCount = useMemo(() => items.filter((i) => i.checked).length, [items]);
+      const checkedNeededCount = useMemo(() => items.filter((i) => i.need && i.checked).length, [items]);
+      const cartPercent = neededItems.length > 0 ? Math.round((checkedNeededCount / neededItems.length) * 100) : 0;
+
+      const matchesStoreFilter = (item) => {
+        if (storeFilter === "ALL") return true;
+        if (storeFilter === "__UNASSIGNED__") return !item.store;
+        return item.store === storeFilter;
+      };
+
+      const visibleItems = useMemo(
+        () =>
+          items.filter((i) => {
+            if (onlyNeeded && !i.need) return false;
+            return matchesStoreFilter(i);
+          }),
+        [items, onlyNeeded, storeFilter]
+      );
+
+      const visibleOtherHouseholdItems = useMemo(
+        () =>
+          otherHouseholdItems.filter((i) => {
+            if (onlyNeeded && !i.need) return false;
+            return matchesStoreFilter(i);
+          }),
+        [otherHouseholdItems, onlyNeeded, storeFilter]
+      );
+
+      const groups = useMemo(() => {
+        if (viewMode === "department") {
+          return departments
+            .map((dept) => ({
+              title: dept,
+              items: visibleItems.filter((i) => i.department === dept)
+            }))
+            .filter((g) => g.items.length > 0 || (!onlyNeeded && storeFilter === "ALL"));
+        }
+        const byStore = stores.map((store) => ({
+          title: store,
+          items: visibleItems.filter((i) => i.store === store)
+        }));
+        byStore.push({
+          title: "No store yet",
+          items: visibleItems.filter((i) => !i.store)
+        });
+        return byStore.filter((g) => g.items.length > 0 || (!onlyNeeded && storeFilter === "ALL"));
+      }, [viewMode, visibleItems, departments, stores, onlyNeeded, storeFilter]);
+
+      /* =======================================================================
+         9. ITEM, DEPARTMENT, STORE & HOUSEHOLD MEMBER HANDLERS
+         ======================================================================= */
+      const handleAddDepartment = (raw) => {
+        const name = String(raw || "").trim();
+        if (!name) { setManageDeptError("Enter a department name."); return null; }
+        if (departments.some((d) => d.toLowerCase() === name.toLowerCase())) {
+          setManageDeptError("Department already exists.");
+          return null;
+        }
+        setDepartments((prev) => [...prev, name]);
+        setManageDeptError("");
+        setNewDeptDraft("");
+        showToast(`Added department "${name}"`);
+        return name;
+      };
+
+      const handleDeleteDepartment = (dept) => {
+        if (departments.length <= 1) {
+          setManageDeptError("You must keep at least one department.");
+          return;
+        }
+        const fallback = departments.includes("Miscellaneous") && dept !== "Miscellaneous"
+          ? "Miscellaneous"
+          : departments.find((d) => d !== dept);
+        setItems((prev) => prev.map((i) => (i.department === dept ? { ...i, department: fallback } : i)));
+        setDepartments((prev) => prev.filter((d) => d !== dept));
+        if (newItemDept === dept) setNewItemDept(fallback);
+        showToast(`Removed "${dept}" (items moved to ${fallback})`, "info");
+      };
+
+      const handleAddStore = (raw) => {
+        const name = String(raw || "").trim();
+        if (!name) { setManageStoreError("Enter a store name."); return null; }
+        if (stores.some((s) => s.toLowerCase() === name.toLowerCase())) {
+          setManageStoreError("Store already exists.");
+          return null;
+        }
+        setStores((prev) => [...prev, name]);
+        setManageStoreError("");
+        setNewStoreDraft("");
+        showToast(`Added store "${name}"`);
+        return name;
+      };
+
+      const handleDeleteStore = (store) => {
+        setItems((prev) => prev.map((i) => (i.store === store ? { ...i, store: "" } : i)));
+        setOtherHouseholdItems((prev) => prev.map((m) => (m.store === store ? { ...m, store: "" } : m)));
+        setStores((prev) => prev.filter((s) => s !== store));
+        if (storeFilter === store) setStoreFilter("ALL");
+        showToast(`Removed store "${store}"`, "info");
+      };
+
+      const handleAddMember = (raw) => {
+        const name = String(raw || "").trim();
+        if (!name) { setManageMemberError("Enter a name."); return null; }
+        if (householdMembers.some((m) => m.toLowerCase() === name.toLowerCase())) {
+          setManageMemberError("Name already exists.");
+          return null;
+        }
+        setHouseholdMembers((prev) => [...prev, name]);
+        setManageMemberError("");
+        setNewMemberDraft("");
+        showToast(`Added member "${name}"`);
+        return name;
+      };
+
+      const handleRenameMember = (oldName, newNameRaw) => {
+        const newName = String(newNameRaw || "").trim();
+        if (!newName) { setManageMemberError("Enter a valid name."); return; }
+        if (oldName !== newName && householdMembers.some((m) => m.toLowerCase() === newName.toLowerCase())) {
+          setManageMemberError("That name already exists.");
+          return;
+        }
+        setHouseholdMembers((prev) => prev.map((m) => (m === oldName ? newName : m)));
+        setOtherHouseholdItems((prev) => prev.map((i) => (i.memberName === oldName ? { ...i, memberName: newName } : i)));
+        if (newMemberName === oldName) setNewMemberName(newName);
+        setEditingMember(null);
+        setEditingMemberValue("");
+        showToast(`Renamed "${oldName}" to "${newName}"`);
+      };
+
+      const handleDeleteMember = (name) => {
+        if (householdMembers.length <= 1) {
+          setManageMemberError("Keep at least one household member name.");
+          return;
+        }
+        const fallback = householdMembers.find((m) => m !== name);
+        setOtherHouseholdItems((prev) => prev.map((i) => (i.memberName === name ? { ...i, memberName: fallback } : i)));
+        setHouseholdMembers((prev) => prev.filter((m) => m !== name));
+        if (newMemberName === name) setNewMemberName(fallback);
+        showToast(`Removed "${name}"`, "info");
+      };
+
+      const handleAddItem = (e) => {
+        e.preventDefault();
+        const name = newItemName.trim();
+        if (!name) return;
+        const dept = newItemDept || guessDepartment(name, departments);
+        setItems((prev) => [
+          ...prev,
+          {
+            id: uid("item"),
+            name,
+            qtyNote: newItemNote.trim(),
+            department: dept,
+            store: newItemStore,
+            need: true,
+            checked: false
+          }
+        ]);
+        setNewItemName("");
+        setNewItemNote("");
+        showToast(`Added "${name}" to ${dept}`);
+      };
+
+      // Checking an item automatically sets need: false (Not needed)
+      const toggleItemChecked = (id) =>
+        setItems((prev) =>
+          prev.map((i) => {
+            if (i.id !== id) return i;
+            const nextChecked = !i.checked;
+            return {
+              ...i,
+              checked: nextChecked,
+              need: nextChecked ? false : i.need
+            };
+          })
+        );
+
+      const toggleItemNeed = (id) =>
+        setItems((prev) => prev.map((i) => (i.id === id ? { ...i, need: !i.need } : i)));
+
+      const updateItemNote = (id, qtyNote) =>
+        setItems((prev) => prev.map((i) => (i.id === id ? { ...i, qtyNote } : i)));
+
+      const updateItemDept = (id, value) => {
+        if (value === "__ADD_DEPT__") {
+          setShowDeptsModal(true);
+          return;
+        }
+        setItems((prev) => prev.map((i) => (i.id === id ? { ...i, department: value } : i)));
+      };
+
+      const updateItemStore = (id, value) => {
+        if (value === "__ADD_STORE__") {
+          setShowStoresModal(true);
+          return;
+        }
+        setItems((prev) => prev.map((i) => (i.id === id ? { ...i, store: value } : i)));
+      };
+
+      const deleteItem = (id) => {
+        setItems((prev) => prev.filter((i) => i.id !== id));
+        showToast("Item removed", "info");
+      };
+
+      const uncheckAll = () => {
+        setItems((prev) => prev.map((i) => ({ ...i, checked: false })));
+        setOtherHouseholdItems((prev) => prev.map((m) => ({ ...m, checked: false })));
+        showToast("Unchecked all items", "info");
+      };
+
+      const clearCheckedItems = () => {
+        const count = items.filter((i) => i.checked).length;
+        if (count === 0) {
+          showToast("No checked items to clear", "info");
+          return;
+        }
+        setItems((prev) => prev.filter((i) => !i.checked));
+        showToast(`Cleared ${count} checked item${count === 1 ? "" : "s"}`);
+      };
+
+      const handleAddOtherMemberItem = (e) => {
+        e.preventDefault();
+        const name = newMemberItem.trim();
+        if (!name) return;
+        setOtherHouseholdItems((prev) => [
+          ...prev,
+          {
+            id: uid("ohm"),
+            memberName: newMemberName || householdMembers[0] || "MIL",
+            name,
+            qtyNote: newMemberNote.trim(),
+            store: newMemberStore,
+            payWith: newMemberPayWith,
+            need: true,
+            checked: false
+          }
+        ]);
+        setNewMemberItem("");
+        setNewMemberNote("");
+        showToast(`Added "${name}" for ${newMemberName}`);
+      };
+
+      /* =======================================================================
+         10. CSV IMPORT HANDLERS
+         ======================================================================= */
+      const handleCsvFileSelected = (e) => {
+        const file = e.target.files && e.target.files[0];
+        e.target.value = "";
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const rows = parseCSVText(ev.target.result || "");
+          if (rows.length < 2) {
+            showToast("CSV file appears empty or missing data rows", "error");
+            return;
+          }
+          const header = rows[0].map((h) => h.toLowerCase().trim());
+          const col = (...names) => header.findIndex((h) => names.some((n) => h.includes(n)));
+
+          const iDept = col("department", "dept");
+          const iItem = col("item", "name");
+          const iNote = col("qty", "note");
+          const iNeed = col("need");
+          const iStore = col("store");
+          const iPay = col("pay");
+          const iMember = col("member", "person", "who");
+          const iChecked = col("check", "done");
+
+          if (iItem === -1) {
+            showToast("CSV needs an 'Item' column", "error");
+            return;
+          }
+
+          const mainRows = [];
+          const otherRows = [];
+          const foundStores = new Set();
+          const foundDepts = new Set();
+          const foundMembers = new Set();
+
+          rows.slice(1).forEach((r) => {
+            const rawDept = iDept >= 0 ? (r[iDept] || "").trim() : "";
+            const itemName = (r[iItem] || "").trim();
+            if (!itemName) return;
+            const qtyNote = iNote >= 0 ? (r[iNote] || "").trim() : "";
+            const needRaw = iNeed >= 0 ? (r[iNeed] || "yes").toLowerCase() : "yes";
+            const need = !["no", "false", "0", "n"].includes(needRaw);
+            const store = iStore >= 0 ? (r[iStore] || "").trim() : "";
+            const payWith = iPay >= 0 ? (r[iPay] || "").trim() : "";
+            const checkedRaw = iChecked >= 0 ? (r[iChecked] || "no").toLowerCase() : "no";
+            const checked = ["yes", "true", "1", "y", "x"].includes(checkedRaw);
+            const memberRaw = iMember >= 0 ? (r[iMember] || "").trim() : "";
+
+            if (store && !stores.some((s) => s.toLowerCase() === store.toLowerCase())) {
+              foundStores.add(store);
+            }
+
+            if (/for\s*mil|other\s*household\s*member/i.test(rawDept)) {
+              const memberName = memberRaw || (/mil/i.test(rawDept) ? "MIL" : (householdMembers[0] || "MIL"));
+              if (!householdMembers.some((m) => m.toLowerCase() === memberName.toLowerCase())) {
+                foundMembers.add(memberName);
+              }
+              otherRows.push({
+                id: uid("ohm_csv"),
+                memberName,
+                name: itemName,
+                qtyNote,
+                store,
+                payWith: /ss|supplemental/i.test(payWith) ? "SS supplemental card" : "No card",
+                need,
+                checked
+              });
+            } else {
+              const dept = rawDept ? normalizeDeptName(rawDept, departments) : guessDepartment(itemName, departments);
+              if (!departments.some((d) => d.toLowerCase() === dept.toLowerCase())) {
+                foundDepts.add(dept);
+              }
+              mainRows.push({
+                id: uid("csv"),
+                department: dept,
+                name: itemName,
+                qtyNote,
+                store,
+                need,
+                checked
+              });
+            }
+          });
+
+          const deptCounts = {};
+          mainRows.forEach((r) => { deptCounts[r.department] = (deptCounts[r.department] || 0) + 1; });
+
+          setCsvPreview({
+            fileName: file.name,
+            mainRows,
+            otherRows,
+            deptCounts,
+            newStores: Array.from(foundStores),
+            newDepts: Array.from(foundDepts),
+            newMembers: Array.from(foundMembers)
+          });
+        };
+        reader.readAsText(file);
+      };
+
+      const applyCsvImport = (mode) => {
+        if (!csvPreview) return;
+        if (csvPreview.newStores.length) {
+          setStores((prev) => [...prev, ...csvPreview.newStores.filter((s) => !prev.includes(s))]);
+        }
+        if (csvPreview.newDepts.length) {
+          setDepartments((prev) => [...prev, ...csvPreview.newDepts.filter((d) => !prev.includes(d))]);
+        }
+        if (csvPreview.newMembers.length) {
+          setHouseholdMembers((prev) => [...prev, ...csvPreview.newMembers.filter((m) => !prev.includes(m))]);
+        }
+        if (mode === "replace") {
+          setItems(csvPreview.mainRows);
+          setOtherHouseholdItems(csvPreview.otherRows);
+        } else {
+          setItems((prev) => [...prev, ...csvPreview.mainRows]);
+          setOtherHouseholdItems((prev) => [...prev, ...csvPreview.otherRows]);
+        }
+        const total = csvPreview.mainRows.length + csvPreview.otherRows.length;
+        showToast(`${mode === "replace" ? "Replaced list with" : "Merged"} ${total} item${total === 1 ? "" : "s"} from CSV`);
+        setCsvPreview(null);
+      };
+
+      /* =======================================================================
+         11. GEMINI API KEY & RECIPE IMPORT HANDLERS
+         ======================================================================= */
+      const saveApiKey = () => {
+        const trimmed = apiKeyInput.trim();
+        setGeminiKey(trimmed);
+        setApiKeyInput(trimmed);
+        if (trimmed) {
+          const ok = safeSetStorage(API_KEY_STORAGE, trimmed);
+          setApiKeySavedMsg(true);
+          showToast(ok ? "Gemini API key saved" : "API key active for this session (storage blocked)", ok ? "success" : "info");
+        } else {
+          safeRemoveStorage(API_KEY_STORAGE);
+          setApiKeySavedMsg(false);
+          showToast("API key cleared", "info");
+        }
+      };
+
+      const callGeminiForRecipe = async (parts) => {
+        const activeKey = (geminiKey || safeGetStorage(API_KEY_STORAGE) || "").trim();
+        if (!activeKey) {
+          throw new Error("NO_API_KEY");
+        }
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(activeKey)}`;
+        const resp = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts }],
+            generationConfig: { responseMimeType: "application/json" }
+          })
+        });
+        if (!resp.ok) {
+          const errText = await resp.text().catch(() => "");
+          throw new Error(`Gemini API error (${resp.status}): ${errText.slice(0, 120)}`);
+        }
+        const data = await resp.json();
+        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        const parsed = JSON.parse(text);
+        if (!parsed || !Array.isArray(parsed.ingredients)) {
+          throw new Error("Unexpected response format from Gemini.");
+        }
+        return {
+          title: parsed.title || "Imported Recipe",
+          ingredients: parsed.ingredients.map((ing) => ({
+            name: String(ing.name || ing).trim(),
+            qtyNote: String(ing.qtyNote || ing.qty || "").trim(),
+            department: guessDepartment(String(ing.name || ing), departments)
+          })).filter((i) => i.name)
+        };
+      };
+
+      const handlePhotoUpload = (e) => {
+        const file = e.target.files && e.target.files[0];
+        e.target.value = "";
+        if (!file) return;
+        const activeKey = (geminiKey || safeGetStorage(API_KEY_STORAGE) || "").trim();
+        if (!activeKey) {
+          showToast("Add your Gemini API key first to scan recipe photos", "error");
+          setApiKeyInput(geminiKey);
+          setShowApiKeyModal(true);
+          return;
+        }
+        setRecipeLoading(true);
+        const reader = new FileReader();
+        reader.onload = async (ev) => {
+          try {
+            const base64 = String(ev.target.result || "").split(",")[1];
+            const prompt = 'Extract the recipe title and ingredient list from this image. Return JSON: {"title": string, "ingredients": [{"name": string, "qtyNote": string}]}';
+            const extracted = await callGeminiForRecipe([
+              { text: prompt },
+              { inline_data: { mime_type: file.type || "image/jpeg", data: base64 } }
+            ]);
+            const newRec = { id: uid("rec"), title: extracted.title, source: "Photo", planned: false, ingredients: extracted.ingredients };
+            setRecipes((prev) => [newRec, ...prev]);
+            showToast(`Added "${newRec.title}" (${newRec.ingredients.length} ingredients)`);
+          } catch (err) {
+            showToast(err.message === "NO_API_KEY" ? "Please save a Gemini API key first" : err.message, "error");
+          } finally {
+            setRecipeLoading(false);
+          }
+        };
+        reader.readAsDataURL(file);
+      };
+
+      const handleExtractFromUrl = async () => {
+        const url = recipeUrlInput.trim();
+        if (!url) return;
+        setLinkFetchError("");
+        setRecipeLoading(true);
+        try {
+          const resp = await fetch(url);
+          if (resp.status === 423 || !resp.ok) {
+            throw new Error(`HTTP ${resp.status}`);
+          }
+          const html = await resp.text();
+          const stripped = html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 12000);
+          let extracted;
+          if ((geminiKey || safeGetStorage(API_KEY_STORAGE) || "").trim()) {
+            const prompt = `Extract the recipe title and ingredients from this webpage text. Return JSON: {"title": string, "ingredients": [{"name": string, "qtyNote": string}]}\n\n${stripped}`;
+            extracted = await callGeminiForRecipe([{ text: prompt }]);
+          } else {
+            extracted = parsePastedRecipeLocally(stripped, departments);
+          }
+          const newRec = { id: uid("rec"), title: extracted.title, source: "Link", planned: false, ingredients: extracted.ingredients };
+          setRecipes((prev) => [newRec, ...prev]);
+          setShowLinkModal(false);
+          setRecipeUrlInput("");
+          showToast(`Imported "${newRec.title}" from link`);
+        } catch (err) {
+          setLinkFetchError(
+            `Could not fetch that link automatically (${err.message || "CORS / 423 Locked"}). Many recipe websites block browser requests.`
+          );
+        } finally {
+          setRecipeLoading(false);
+        }
+      };
+
+      const handleExtractFromPaste = async () => {
+        const text = recipePasteInput.trim();
+        if (!text) return;
+        setRecipeLoading(true);
+        try {
+          let extracted;
+          if ((geminiKey || safeGetStorage(API_KEY_STORAGE) || "").trim()) {
+            try {
+              const prompt = `Extract the recipe title and ingredients from this text. Return JSON: {"title": string, "ingredients": [{"name": string, "qtyNote": string}]}\n\n${text}`;
+              extracted = await callGeminiForRecipe([{ text: prompt }]);
+            } catch (e) {
+              extracted = parsePastedRecipeLocally(text, departments);
+            }
+          } else {
+            extracted = parsePastedRecipeLocally(text, departments);
+          }
+          if (!extracted.ingredients.length) {
+            showToast("Could not find any ingredients in the pasted text", "error");
+            return;
+          }
+          const newRec = { id: uid("rec"), title: extracted.title, source: "Pasted", planned: false, ingredients: extracted.ingredients };
+          setRecipes((prev) => [newRec, ...prev]);
+          setShowLinkModal(false);
+          setRecipePasteInput("");
+          showToast(`Added "${newRec.title}" (${newRec.ingredients.length} ingredients)`);
+        } finally {
+          setRecipeLoading(false);
+        }
+      };
+
+      /* =======================================================================
+         12. "MAKE THIS RECIPE" WORKFLOW
+         ======================================================================= */
+      const openMakeRecipe = (recipe) => {
+        const rows = recipe.ingredients.map((ing) => {
+          const match = items.find((i) => i.name.toLowerCase().trim() === ing.name.toLowerCase().trim());
+          let status = "new"; // "new" | "need_off" | "need_on"
+          if (match) status = match.need ? "need_on" : "need_off";
+          return {
+            id: uid("mr"),
+            name: ing.name,
+            qtyNote: ing.qtyNote || "",
+            department: ing.department || (match ? match.department : guessDepartment(ing.name, departments)),
+            status,
+            existingId: match ? match.id : null,
+            selected: status !== "need_on"
+          };
+        });
+        setMakeRecipeModal({ recipe, step: "ask", rows });
+      };
+
+      const applyMakeRecipeUpdates = () => {
+        if (!makeRecipeModal) return;
+        const selectedRows = makeRecipeModal.rows.filter((r) => r.selected);
+        let turnedOn = 0;
+        let addedNew = 0;
+        setItems((prev) => {
+          const next = prev.map((item) => {
+            const matchRow = selectedRows.find((r) => r.existingId === item.id);
+            if (matchRow) {
+              if (!item.need || item.checked) turnedOn++;
+              return { ...item, need: true, checked: false, qtyNote: matchRow.qtyNote || item.qtyNote };
+            }
+            return item;
+          });
+          selectedRows.forEach((r) => {
+            if (!r.existingId) {
+              addedNew++;
+              next.push({
+                id: uid("item"),
+                name: r.name,
+                qtyNote: r.qtyNote,
+                department: r.department,
+                store: "",
+                need: true,
+                checked: false
+              });
+            }
+          });
+          return next;
+        });
+        setRecipes((prev) => prev.map((rec) => (rec.id === makeRecipeModal.recipe.id ? { ...rec, planned: true } : rec)));
+        setMakeRecipeModal(null);
+        showToast(`Updated list: ${addedNew} new added, ${turnedOn} turned ON`);
+      };
+
+      const handleResetToDefault = () => {
+        setDepartments([...DEFAULT_DEPARTMENTS]);
+        setStores([...DEFAULT_STORES]);
+        setHouseholdMembers([...DEFAULT_MEMBERS]);
+        setItems(buildSeededItems());
+        setOtherHouseholdItems(buildSeededOtherMembers());
+        setRecipes(buildStarterRecipes());
+        setStoreFilter("ALL");
+        setConfirmResetDefault(false);
+        setShowManualModal(false);
+        showToast("List reset to default seeded items");
+      };
+
+      const getMissingCount = (recipe) =>
+        recipe.ingredients.filter((ing) => {
+          const match = items.find((i) => i.name.toLowerCase().trim() === ing.name.toLowerCase().trim());
+          return !match || !match.need;
+        }).length;
+
+      /* =======================================================================
+         13. RENDER
+         ======================================================================= */
+      return (
+        <div className="min-h-screen bg-slate-50 pb-20">
+          {/* Storage warning banner if localStorage blocked */}
+          {!storageAvailable && (
+            <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2 text-xs font-medium text-center">
+              Browser storage is blocked in this preview window. Changes stay active in memory until you close the tab—download &amp; open in Chrome/Safari to persist permanently.
+            </div>
+          )}
+
+          {/* Header Bar */}
+          <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+            <div className="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
+                  <Icon name="cart" className="w-5 h-5" />
+                </div>
+                <div>
+                  <h1 className="text-base sm:text-lg font-extrabold text-slate-900 leading-tight">Shopping list</h1>
+                  <p className="text-[11px] font-medium text-slate-500">
+                    {neededItems.length} needed · {checkedNeededCount} in cart
+                  </p>
+                </div>
+              </div>
+
+              {/* Header Action Buttons */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => { setManageDeptError(""); setShowDeptsModal(true); }}
+                  className="flex items-center gap-1.5 px-2.5 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl transition"
+                >
+                  <Icon name="layers" className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Departments</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setManageStoreError(""); setShowStoresModal(true); }}
+                  className="flex items-center gap-1.5 px-2.5 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl transition"
+                >
+                  <Icon name="store" className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Stores</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => csvInputRef.current && csvInputRef.current.click()}
+                  className="flex items-center gap-1.5 px-2.5 py-2 text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl transition"
+                >
+                  <Icon name="upload" className="w-3.5 h-3.5" />
+                  <span>Import CSV</span>
+                </button>
+                <input ref={csvInputRef} type="file" accept=".csv,text/csv" className="hidden" onChange={handleCsvFileSelected} />
+
+                <button
+                  type="button"
+                  onClick={() => { setApiKeyInput(geminiKey); setApiKeySavedMsg(false); setShowApiKeyModal(true); }}
+                  className="flex items-center gap-1.5 px-2.5 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl transition"
+                >
+                  <Icon name="key" className="w-3.5 h-3.5 text-amber-600" />
+                  <span>{geminiKey ? "API Key ✓" : "API Key"}</span>
+                  {geminiKey && <span className="w-2 h-2 rounded-full bg-emerald-500"></span>}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => { setRoomDraft(roomCode); setShowShareModal(true); }}
+                  className="flex items-center gap-1.5 px-2.5 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl transition"
+                >
+                  <Icon name="share" className="w-3.5 h-3.5 text-sky-600" />
+                  <span>{roomCode}</span>
+                  <span className={`w-2 h-2 rounded-full ${syncStatus === "connected" ? "bg-emerald-500" : "bg-slate-400"}`}></span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => { setManualSection("start"); setConfirmResetDefault(false); setShowManualModal(true); }}
+                  className="flex items-center gap-1.5 px-2.5 py-2 text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white rounded-xl transition"
+                >
+                  <Icon name="help" className="w-3.5 h-3.5" />
+                  <span>? Manual</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Primary Tabs */}
+            <div className="max-w-5xl mx-auto px-4 pb-2 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveTab("shopping")}
+                className={`px-4 py-1.5 text-xs font-bold rounded-xl transition ${
+                  activeTab === "shopping" ? "bg-emerald-600 text-white shadow-sm" : "bg-slate-100 text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Shopping list
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("mealplan")}
+                className={`flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold rounded-xl transition ${
+                  activeTab === "mealplan" ? "bg-emerald-600 text-white shadow-sm" : "bg-slate-100 text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <Icon name="utensils" className="w-3.5 h-3.5" />
+                <span>Meal plan ({recipes.length})</span>
+              </button>
+            </div>
+          </header>
+
+          {/* Main Content */}
+          <main className="max-w-5xl mx-auto px-4 py-5 space-y-5">
+            {activeTab === "shopping" ? (
+              <>
+                {/* Cart Progress Widget */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-2">
+                  <div className="flex items-center justify-between text-xs font-bold">
+                    <span className="text-slate-700">Cart progress (needed items)</span>
+                    <span className="text-emerald-700">{checkedNeededCount} / {neededItems.length} ({cartPercent}%)</span>
+                  </div>
+                  <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div className="h-full bg-emerald-500 transition-all duration-300" style={{ width: `${cartPercent}%` }} />
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-500">
+                    <span>Total items on list: {items.length}</span>
+                    <span>Checked: {checkedTotalCount}</span>
+                  </div>
+                </div>
+
+                {/* Add Item Bar & Toolbar */}
+                <form onSubmit={handleAddItem} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                    <input
+                      type="text"
+                      value={newItemName}
+                      onChange={(e) => setNewItemName(e.target.value)}
+                      placeholder="Add item name..."
+                      className="sm:col-span-4 px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                    <input
+                      type="text"
+                      value={newItemNote}
+                      onChange={(e) => setNewItemNote(e.target.value)}
+                      placeholder="Qty / note (optional)"
+                      className="sm:col-span-3 px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                    <select
+                      value={newItemDept}
+                      onChange={(e) => {
+                        if (e.target.value === "__ADD_DEPT__") { setShowDeptsModal(true); return; }
+                        setNewItemDept(e.target.value);
+                      }}
+                      className="sm:col-span-2 px-2.5 py-2 text-xs font-semibold bg-slate-50 border border-slate-300 rounded-xl"
+                    >
+                      {departments.map((d) => <option key={d} value={d}>{d}</option>)}
+                      <option value="__ADD_DEPT__">+ Add new department…</option>
+                    </select>
+                    <select
+                      value={newItemStore}
+                      onChange={(e) => {
+                        if (e.target.value === "__ADD_STORE__") { setShowStoresModal(true); return; }
+                        setNewItemStore(e.target.value);
+                      }}
+                      className="sm:col-span-2 px-2.5 py-2 text-xs font-semibold bg-slate-50 border border-slate-300 rounded-xl"
+                    >
+                      <option value="">No store yet</option>
+                      {stores.map((s) => <option key={s} value={s}>{s}</option>)}
+                      <option value="__ADD_STORE__">+ Add new store…</option>
+                    </select>
+                    <button
+                      type="submit"
+                      className="sm:col-span-1 flex items-center justify-center gap-1 px-3 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition"
+                    >
+                      <Icon name="plus" className="w-4 h-4" />
+                      <span className="sm:hidden">Add</span>
+                    </button>
+                  </div>
+
+                  {/* View Toggles & Bulk Actions */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="inline-flex bg-slate-100 p-0.5 rounded-xl">
+                        <button
+                          type="button"
+                          onClick={() => setViewMode("department")}
+                          className={`px-3 py-1.5 text-xs font-bold rounded-lg transition ${viewMode === "department" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"}`}
+                        >
+                          By department
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setViewMode("store")}
+                          className={`px-3 py-1.5 text-xs font-bold rounded-lg transition ${viewMode === "store" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"}`}
+                        >
+                          By store
+                        </button>
+                      </div>
+
+                      <label className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={onlyNeeded}
+                          onChange={(e) => setOnlyNeeded(e.target.checked)}
+                          className="accent-emerald-600 rounded"
+                        />
+                        <span>Only what I need</span>
+                      </label>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => csvInputRef.current && csvInputRef.current.click()}
+                        className="px-3 py-1.5 text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-xl"
+                      >
+                        Import
+                      </button>
+                      <button
+                        type="button"
+                        onClick={uncheckAll}
+                        className="px-3 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl"
+                      >
+                        Uncheck all
+                      </button>
+                      <button
+                        type="button"
+                        onClick={clearCheckedItems}
+                        className="px-3 py-1.5 text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl"
+                      >
+                        Clear checked items
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Filter by Store Bar */}
+                  <div className="pt-2.5 border-t border-slate-100 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                          <Icon name="store" className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Filter by store:</span>
+                        </span>
+                        <select
+                          value={storeFilter}
+                          onChange={(e) => setStoreFilter(e.target.value)}
+                          className="px-2.5 py-1 bg-slate-50 border border-slate-300 rounded-lg text-xs font-semibold text-slate-800"
+                        >
+                          <option value="ALL">All stores ({items.length})</option>
+                          <option value="__UNASSIGNED__">
+                            Unassigned ({items.filter((i) => !i.store).length})
+                          </option>
+                          {stores.map((s) => (
+                            <option key={s} value={s}>
+                              {s} ({items.filter((i) => i.store === s).length})
+                            </option>
+                          ))}
+                        </select>
+                        {storeFilter !== "ALL" && (
+                          <button
+                            type="button"
+                            onClick={() => setStoreFilter("ALL")}
+                            className="px-2.5 py-1 text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg transition"
+                          >
+                            Clear store filter ✕
+                          </button>
+                        )}
+                      </div>
+                      <span className="text-[11px] font-semibold text-slate-500">
+                        Showing {visibleItems.length} item{visibleItems.length === 1 ? "" : "s"}
+                        {visibleOtherHouseholdItems.length > 0
+                          ? ` + ${visibleOtherHouseholdItems.length} other member`
+                          : ""}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setStoreFilter("ALL")}
+                        className={`px-2.5 py-1 text-[11px] font-bold rounded-full border transition ${
+                          storeFilter === "ALL"
+                            ? "bg-slate-900 text-white border-slate-900"
+                            : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                        }`}
+                      >
+                        All stores
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setStoreFilter("__UNASSIGNED__")}
+                        className={`px-2.5 py-1 text-[11px] font-bold rounded-full border transition ${
+                          storeFilter === "__UNASSIGNED__"
+                            ? "bg-emerald-600 text-white border-emerald-600"
+                            : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                        }`}
+                      >
+                        Unassigned
+                      </button>
+                      {stores.map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => setStoreFilter(s)}
+                          className={`px-2.5 py-1 text-[11px] font-bold rounded-full border transition ${
+                            storeFilter === s
+                              ? "bg-emerald-600 text-white border-emerald-600"
+                              : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                          }`}
+                        >
+                          {s}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </form>
+
+                {/* Main Grouped Shopping List */}
+                <div className="space-y-4">
+                  {groups.length === 0 ? (
+                    <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+                      No items match the current filter.
+                    </div>
+                  ) : (
+                    groups.map((group) => (
+                      <section key={group.title} className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                          <h2 className="text-sm font-extrabold text-slate-800">{group.title}</h2>
+                          <span className="text-xs font-bold text-slate-500">{group.items.length}</span>
+                        </div>
+                        {group.items.length === 0 ? (
+                          <p className="px-4 py-3 text-xs text-slate-400 italic">No items in this group.</p>
+                        ) : (
+                          <ul className="divide-y divide-slate-100">
+                            {group.items.map((item) => (
+                              <li key={item.id} className={`px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${!item.need ? "bg-slate-50/70" : ""}`}>
+                                <div className="flex items-start gap-2.5 flex-1 min-w-0">
+                                  <input
+                                    type="checkbox"
+                                    checked={item.checked}
+                                    title="Checking marks this item as Not needed"
+                                    onChange={() => toggleItemChecked(item.id)}
+                                    className="mt-1 w-4 h-4 accent-emerald-600 rounded cursor-pointer shrink-0"
+                                  />
+                                  <div className="flex-1 min-w-0 space-y-1">
+                                    <div className={`text-sm font-semibold ${!item.need || item.checked ? "line-through text-slate-400" : "text-slate-900"}`}>
+                                      {item.name}
+                                    </div>
+                                    <input
+                                      type="text"
+                                      value={item.qtyNote || ""}
+                                      onChange={(e) => updateItemNote(item.id, e.target.value)}
+                                      placeholder="Qty / note..."
+                                      className="w-full max-w-xs px-2 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg"
+                                    />
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-1.5 sm:justify-end">
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleItemNeed(item.id)}
+                                    className={`px-2.5 py-1 text-xs font-bold rounded-lg border ${
+                                      item.need
+                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                        : "bg-slate-100 text-slate-500 border-slate-200"
+                                    }`}
+                                  >
+                                    {item.need ? "Need" : "Not needed"}
+                                  </button>
+
+                                  <select
+                                    value={item.department}
+                                    onChange={(e) => updateItemDept(item.id, e.target.value)}
+                                    className="px-2 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg"
+                                  >
+                                    {departments.map((d) => <option key={d} value={d}>{d}</option>)}
+                                    <option value="__ADD_DEPT__">+ Add new department…</option>
+                                  </select>
+
+                                  <select
+                                    value={item.store || ""}
+                                    onChange={(e) => updateItemStore(item.id, e.target.value)}
+                                    className="px-2 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg"
+                                  >
+                                    <option value="">No store</option>
+                                    {stores.map((s) => <option key={s} value={s}>{s}</option>)}
+                                    <option value="__ADD_STORE__">+ Add new store…</option>
+                                  </select>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => deleteItem(item.id)}
+                                    aria-label={`Remove ${item.name}`}
+                                    className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg"
+                                  >
+                                    <Icon name="trash" className="w-4 h-4" />
+                                  </button>
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </section>
+                    ))
+                  )}
+                </div>
+
+                {/* Other Household Members Section */}
+                <section className="bg-white rounded-2xl border border-amber-200 shadow-sm overflow-hidden">
+                  <div className="px-4 py-3 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Icon name="users" className="w-4 h-4 text-amber-700" />
+                      <h2 className="text-sm font-extrabold text-amber-900">Other household members</h2>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-amber-800">
+                        {visibleOtherHouseholdItems.length}
+                        {storeFilter !== "ALL" ? ` / ${otherHouseholdItems.length}` : ""}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => { setManageMemberError(""); setEditingMember(null); setShowMembersModal(true); }}
+                        className="px-2.5 py-1.5 text-xs font-bold bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-xl transition"
+                      >
+                        Manage names
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Quick Add Form for Other Household Members */}
+                  <form onSubmit={handleAddOtherMemberItem} className="p-3 bg-amber-50/40 border-b border-amber-100 grid grid-cols-1 sm:grid-cols-12 gap-2">
+                    <select
+                      value={newMemberName}
+                      onChange={(e) => {
+                        if (e.target.value === "__ADD_MEMBER__") { setShowMembersModal(true); return; }
+                        setNewMemberName(e.target.value);
+                      }}
+                      className="sm:col-span-2 px-2 py-1.5 text-xs font-semibold bg-white border border-amber-200 rounded-lg"
+                    >
+                      {householdMembers.map((m) => <option key={m} value={m}>{m}</option>)}
+                      <option value="__ADD_MEMBER__">+ Add new name…</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={newMemberItem}
+                      onChange={(e) => setNewMemberItem(e.target.value)}
+                      placeholder="Item name..."
+                      className="sm:col-span-3 px-2.5 py-1.5 text-xs bg-white border border-amber-200 rounded-lg"
+                    />
+                    <input
+                      type="text"
+                      value={newMemberNote}
+                      onChange={(e) => setNewMemberNote(e.target.value)}
+                      placeholder="Qty / note"
+                      className="sm:col-span-2 px-2.5 py-1.5 text-xs bg-white border border-amber-200 rounded-lg"
+                    />
+                    <select
+                      value={newMemberStore}
+                      onChange={(e) => setNewMemberStore(e.target.value)}
+                      className="sm:col-span-2 px-2 py-1.5 text-xs bg-white border border-amber-200 rounded-lg"
+                    >
+                      <option value="">No store</option>
+                      {stores.map((s) => <option key={s} value={s}>{s}</option>)}
+                    </select>
+                    <select
+                      value={newMemberPayWith}
+                      onChange={(e) => setNewMemberPayWith(e.target.value)}
+                      className="sm:col-span-2 px-2 py-1.5 text-xs bg-white border border-amber-200 rounded-lg"
+                    >
+                      <option value="SS supplemental card">SS supplemental card</option>
+                      <option value="No card">No card</option>
+                    </select>
+                    <button type="submit" className="sm:col-span-1 px-2.5 py-1.5 text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-lg">
+                      Add
+                    </button>
+                  </form>
+
+                  {visibleOtherHouseholdItems.length === 0 ? (
+                    <p className="px-4 py-4 text-xs text-slate-400 italic">
+                      {otherHouseholdItems.length === 0
+                        ? "No items for other household members yet."
+                        : "No items match the current store/need filter."}
+                    </p>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
+                            <th className="py-2 px-3 w-10">Done</th>
+                            <th className="py-2 px-3 min-w-[130px]">Name</th>
+                            <th className="py-2 px-3 min-w-[140px]">Item</th>
+                            <th className="py-2 px-3 min-w-[120px]">Qty / Note</th>
+                            <th className="py-2 px-3 min-w-[110px]">Store</th>
+                            <th className="py-2 px-3 min-w-[155px]">Pay with</th>
+                            <th className="py-2 px-3">Need</th>
+                            <th className="py-2 px-3 w-10"></th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 text-xs">
+                          {visibleOtherHouseholdItems.map((item) => (
+                            <tr key={item.id} className={!item.need ? "bg-slate-50/70" : ""}>
+                              <td className="py-2.5 px-3">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(item.checked)}
+                                  title="Checking marks this item as Not needed"
+                                  onChange={() =>
+                                    setOtherHouseholdItems((prev) =>
+                                      prev.map((m) => {
+                                        if (m.id !== item.id) return m;
+                                        const nextChecked = !m.checked;
+                                        return {
+                                          ...m,
+                                          checked: nextChecked,
+                                          need: nextChecked ? false : m.need
+                                        };
+                                      })
+                                    )
+                                  }
+                                  className="w-4 h-4 accent-amber-600 rounded cursor-pointer"
+                                />
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <select
+                                  value={item.memberName}
+                                  onChange={(e) => {
+                                    if (e.target.value === "__ADD_MEMBER__") { setShowMembersModal(true); return; }
+                                    setOtherHouseholdItems((prev) => prev.map((m) => (m.id === item.id ? { ...m, memberName: e.target.value } : m)));
+                                  }}
+                                  className="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg font-semibold"
+                                >
+                                  {householdMembers.map((m) => <option key={m} value={m}>{m}</option>)}
+                                  <option value="__ADD_MEMBER__">+ Add new name…</option>
+                                </select>
+                              </td>
+                              <td className={`py-2.5 px-3 font-semibold ${!item.need || item.checked ? "line-through text-slate-400" : "text-slate-900"}`}>
+                                {item.name}
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <input
+                                  type="text"
+                                  value={item.qtyNote || ""}
+                                  onChange={(e) => setOtherHouseholdItems((prev) => prev.map((m) => (m.id === item.id ? { ...m, qtyNote: e.target.value } : m)))}
+                                  placeholder="Qty / note..."
+                                  className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg"
+                                />
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <select
+                                  value={item.store || ""}
+                                  onChange={(e) => setOtherHouseholdItems((prev) => prev.map((m) => (m.id === item.id ? { ...m, store: e.target.value } : m)))}
+                                  className="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg"
+                                >
+                                  <option value="">No store</option>
+                                  {stores.map((s) => <option key={s} value={s}>{s}</option>)}
+                                </select>
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <select
+                                  value={item.payWith || "No card"}
+                                  onChange={(e) => setOtherHouseholdItems((prev) => prev.map((m) => (m.id === item.id ? { ...m, payWith: e.target.value } : m)))}
+                                  className="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg font-medium"
+                                >
+                                  <option value="SS supplemental card">SS supplemental card</option>
+                                  <option value="No card">No card</option>
+                                </select>
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setOtherHouseholdItems((prev) =>
+                                      prev.map((m) => (m.id === item.id ? { ...m, need: !m.need } : m))
+                                    )
+                                  }
+                                  className={`px-2 py-1 font-bold rounded-lg border ${
+                                    item.need
+                                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                      : "bg-slate-100 text-slate-500 border-slate-200"
+                                  }`}
+                                >
+                                  {item.need ? "Need" : "Not needed"}
+                                </button>
+                              </td>
+                              <td className="py-2.5 px-3 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => setOtherHouseholdItems((prev) => prev.filter((m) => m.id !== item.id))}
+                                  className="text-slate-400 hover:text-rose-600 font-bold"
+                                >
+                                  ✕
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              </>
+            ) : (
+              /* ===============================================================
+                 MEAL PLAN & ALL LOADED RECIPES TAB
+                 =============================================================== */
+              <div className="space-y-5">
+                <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-extrabold text-slate-900">All Loaded Recipes</h2>
+                    <p className="text-xs text-slate-500">Tap “Make this recipe” to check ingredients and update your shopping list automatically.</p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => photoInputRef.current && photoInputRef.current.click()}
+                      disabled={recipeLoading}
+                      className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition disabled:opacity-50"
+                    >
+                      <Icon name="camera" className="w-4 h-4" />
+                      <span>{recipeLoading ? "Reading..." : "Upload recipe photo to create meal"}</span>
+                    </button>
+                    <input ref={photoInputRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} />
+
+                    <button
+                      type="button"
+                      onClick={() => { setLinkFetchError(""); setLinkModalTab("url"); setShowLinkModal(true); }}
+                      className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white rounded-xl transition"
+                    >
+                      <Icon name="link" className="w-4 h-4" />
+                      <span>Import from link</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {recipes.map((recipe) => {
+                    const missingCount = getMissingCount(recipe);
+                    const isExpanded = Boolean(expandedRecipeIds[recipe.id]);
+                    return (
+                      <article key={recipe.id} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-3">
+                        <div className="space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="space-y-1">
+                              <h3 className="text-sm font-extrabold text-slate-900">{recipe.title}</h3>
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">{recipe.source}</span>
+                                <span className="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700">{recipe.ingredients.length} ingredients</span>
+                                <span className={`px-2 py-0.5 rounded-full ${missingCount > 0 ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}>
+                                  {missingCount > 0 ? `${missingCount} missing` : "All on list"}
+                                </span>
+                                {recipe.planned && <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white">Planned</span>}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setRecipes((prev) => prev.filter((r) => r.id !== recipe.id))}
+                              className="p-1 text-slate-400 hover:text-rose-600"
+                              aria-label="Delete recipe"
+                            >
+                              <Icon name="trash" className="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          {isExpanded && (
+                            <ul className="mt-2 pt-2 border-t border-slate-100 space-y-1 text-xs text-slate-700">
+                              {recipe.ingredients.map((ing, i) => (
+                                <li key={i} className="flex items-center justify-between gap-2">
+                                  <span>
+                                    <strong>{ing.name}</strong> {ing.qtyNote ? `— ${ing.qtyNote}` : ""}
+                                  </span>
+                                  <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">{ing.department}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedRecipeIds((prev) => ({ ...prev, [recipe.id]: !prev[recipe.id] }))}
+                            className="text-xs font-bold text-slate-600 hover:text-slate-900"
+                          >
+                            {isExpanded ? "Hide ingredients" : "View ingredients"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openMakeRecipe(recipe)}
+                            className="px-3 py-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition"
+                          >
+                            Make this recipe
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </main>
+
+          {/* =================================================================
+              MODALS
+              ================================================================= */}
+
+          {/* 1. Manage Departments Modal */}
+          {showDeptsModal && (
+            <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-base font-extrabold text-slate-900">Manage Departments</h3>
+                  <button onClick={() => setShowDeptsModal(false)} className="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newDeptDraft}
+                    onChange={(e) => setNewDeptDraft(e.target.value)}
+                    placeholder="New department name..."
+                    className="flex-1 px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl"
+                  />
+                  <button onClick={() => handleAddDepartment(newDeptDraft)} className="px-3 py-2 text-xs font-bold bg-emerald-600 text-white rounded-xl">Add</button>
+                </div>
+                {manageDeptError && <p className="text-xs font-semibold text-rose-600">{manageDeptError}</p>}
+                <ul className="max-h-64 overflow-y-auto divide-y divide-slate-100 text-xs">
+                  {departments.map((d) => (
+                    <li key={d} className="py-2 flex items-center justify-between">
+                      <span className="font-semibold text-slate-800">{d}</span>
+                      <button onClick={() => handleDeleteDepartment(d)} className="text-rose-600 hover:underline font-bold">Delete</button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="flex justify-end">
+                  <button onClick={() => setShowDeptsModal(false)} className="px-4 py-2 text-xs font-bold bg-slate-900 text-white rounded-xl">Done</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 2. Manage Stores Modal */}
+          {showStoresModal && (
+            <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-base font-extrabold text-slate-900">Manage Stores</h3>
+                  <button onClick={() => setShowStoresModal(false)} className="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newStoreDraft}
+                    onChange={(e) => setNewStoreDraft(e.target.value)}
+                    placeholder="New store name..."
+                    className="flex-1 px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl"
+                  />
+                  <button onClick={() => handleAddStore(newStoreDraft)} className="px-3 py-2 text-xs font-bold bg-emerald-600 text-white rounded-xl">Add</button>
+                </div>
+                {manageStoreError && <p className="text-xs font-semibold text-rose-600">{manageStoreError}</p>}
+                <ul className="max-h-64 overflow-y-auto divide-y divide-slate-100 text-xs">
+                  {stores.map((s) => (
+                    <li key={s} className="py-2 flex items-center justify-between">
+                      <span className="font-semibold text-slate-800">{s}</span>
+                      <button onClick={() => handleDeleteStore(s)} className="text-rose-600 hover:underline font-bold">Delete</button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="flex justify-end">
+                  <button onClick={() => setShowStoresModal(false)} className="px-4 py-2 text-xs font-bold bg-slate-900 text-white rounded-xl">Done</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 3. Manage Household Members Modal */}
+          {showMembersModal && (
+            <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-base font-extrabold text-slate-900">Manage Household Members</h3>
+                  <button onClick={() => setShowMembersModal(false)} className="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newMemberDraft}
+                    onChange={(e) => setNewMemberDraft(e.target.value)}
+                    placeholder="Add person name..."
+                    className="flex-1 px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl"
+                  />
+                  <button onClick={() => handleAddMember(newMemberDraft)} className="px-3 py-2 text-xs font-bold bg-amber-600 text-white rounded-xl">Add</button>
+                </div>
+                {manageMemberError && <p className="text-xs font-semibold text-rose-600">{manageMemberError}</p>}
+                <ul className="max-h-64 overflow-y-auto divide-y divide-slate-100 text-xs">
+                  {householdMembers.map((m) => (
+                    <li key={m} className="py-2 flex items-center justify-between gap-2">
+                      {editingMember === m ? (
+                        <div className="flex flex-1 gap-1.5">
+                          <input
+                            type="text"
+                            value={editingMemberValue}
+                            onChange={(e) => setEditingMemberValue(e.target.value)}
+                            className="flex-1 px-2 py-1 border border-slate-300 rounded-lg"
+                          />
+                          <button onClick={() => handleRenameMember(m, editingMemberValue)} className="px-2 py-1 bg-emerald-600 text-white font-bold rounded-lg">Save</button>
+                          <button onClick={() => setEditingMember(null)} className="px-2 py-1 bg-slate-100 text-slate-700 font-bold rounded-lg">Cancel</button>
+                        </div>
+                      ) : (
+                        <>
+                          <span className="font-semibold text-slate-800">{m}</span>
+                          <div className="flex gap-2">
+                            <button onClick={() => { setEditingMember(m); setEditingMemberValue(m); }} className="text-sky-600 hover:underline font-bold">Rename</button>
+                            <button onClick={() => handleDeleteMember(m)} className="text-rose-600 hover:underline font-bold">Delete</button>
+                          </div>
+                        </>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                <div className="flex justify-end">
+                  <button onClick={() => setShowMembersModal(false)} className="px-4 py-2 text-xs font-bold bg-slate-900 text-white rounded-xl">Done</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 4. Gemini API Key Modal */}
+          {showApiKeyModal && (
+            <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-base font-extrabold text-slate-900">Gemini API Key Settings</h3>
+                  <button onClick={() => setShowApiKeyModal(false)} className="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+                </div>
+                {!storageAvailable && (
+                  <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900">
+                    localStorage is blocked here. Your key will stay saved in memory for this session only.
+                  </div>
+                )}
+                {geminiKey && (
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-full text-xs font-bold">
+                    <Icon name="check" className="w-3.5 h-3.5" />
+                    <span>Saved: {maskApiKey(geminiKey)}</span>
+                  </div>
+                )}
+                <div className="relative">
+                  <input
+                    type={showApiKeyText ? "text" : "password"}
+                    value={apiKeyInput}
+                    onChange={(e) => { setApiKeyInput(e.target.value); setApiKeySavedMsg(false); }}
+                    placeholder="Paste your AIza... Gemini API key"
+                    className="w-full pr-10 px-3 py-2.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-xl"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowApiKeyText((s) => !s)}
+                    className="absolute right-2.5 top-2.5 text-slate-500 hover:text-slate-800"
+                    aria-label="Toggle key visibility"
+                  >
+                    <Icon name={showApiKeyText ? "eye-off" : "eye"} className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="p-3 bg-sky-50 border border-sky-200 rounded-xl text-xs text-slate-700 space-y-1.5">
+                  <p className="font-semibold text-slate-900">Need a free Gemini API key?</p>
+                  <p>
+                    Get one directly from Google AI Studio and paste it above (used only for recipe photo uploads and URL imports):
+                  </p>
+                  <a
+                    href="https://aistudio.google.com/app/apikey"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 font-bold text-sky-700 hover:text-sky-900 underline"
+                  >
+                    <span>Open Google AI Studio (aistudio.google.com/app/apikey)</span>
+                    <Icon name="link" className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+                {apiKeySavedMsg && <p className="text-xs font-bold text-emerald-700">Saved!</p>}
+                <div className="flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => { setApiKeyInput(""); setGeminiKey(""); safeRemoveStorage(API_KEY_STORAGE); setApiKeySavedMsg(false); showToast("API key cleared", "info"); }}
+                    className="px-3 py-2 text-xs font-bold bg-rose-50 text-rose-700 rounded-xl"
+                  >
+                    Clear key
+                  </button>
+                  <div className="flex gap-2">
+                    <button onClick={() => setShowApiKeyModal(false)} className="px-3 py-2 text-xs font-bold bg-slate-100 text-slate-700 rounded-xl">Close</button>
+                    <button onClick={saveApiKey} className="px-4 py-2 text-xs font-bold bg-emerald-600 text-white rounded-xl">Save key</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 5. CSV Import Preview Modal */}
+          {csvPreview && (
+            <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl max-w-lg w-full p-5 shadow-xl space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-base font-extrabold text-slate-900">Import CSV Preview</h3>
+                  <button onClick={() => setCsvPreview(null)} className="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+                </div>
+                <p className="text-xs text-slate-600">
+                  File: <strong>{csvPreview.fileName}</strong> · {csvPreview.mainRows.length} main items · {csvPreview.otherRows.length} other household member items
+                </p>
+                <div className="max-h-48 overflow-y-auto border border-slate-200 rounded-xl p-3 space-y-1 text-xs">
+                  {Object.entries(csvPreview.deptCounts).map(([dept, count]) => (
+                    <div key={dept} className="flex justify-between">
+                      <span className="font-semibold text-slate-700">{dept}</span>
+                      <span className="text-slate-500">{count}</span>
+                    </div>
+                  ))}
+                  {csvPreview.otherRows.length > 0 && (
+                    <div className="flex justify-between pt-1 border-t border-slate-100 text-amber-800 font-bold">
+                      <span>Other household members</span>
+                      <span>{csvPreview.otherRows.length}</span>
+                    </div>
+                  )}
+                </div>
+                {(csvPreview.newStores.length > 0 || csvPreview.newDepts.length > 0) && (
+                  <p className="text-[11px] text-emerald-700 font-medium">
+                    Will auto-add {csvPreview.newStores.length} store(s) and {csvPreview.newDepts.length} department(s).
+                  </p>
+                )}
+                <div className="flex justify-end gap-2">
+                  <button onClick={() => setCsvPreview(null)} className="px-3 py-2 text-xs font-bold bg-slate-100 text-slate-700 rounded-xl">Cancel</button>
+                  <button onClick={() => applyCsvImport("merge")} className="px-3 py-2 text-xs font-bold bg-emerald-600 text-white rounded-xl">Merge</button>
+                  <button onClick={() => applyCsvImport("replace")} className="px-3 py-2 text-xs font-bold bg-rose-600 text-white rounded-xl">Replace</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 6. Import from Link / Paste Text Modal */}
+          {showLinkModal && (
+            <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl max-w-lg w-full p-5 shadow-xl space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-base font-extrabold text-slate-900">Import Recipe</h3>
+                  <button onClick={() => setShowLinkModal(false)} className="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+                </div>
+                <div className="inline-flex bg-slate-100 p-1 rounded-xl">
+                  <button
+                    type="button"
+                    onClick={() => setLinkModalTab("url")}
+                    className={`px-3 py-1.5 text-xs font-bold rounded-lg ${linkModalTab === "url" ? "bg-white shadow-sm text-slate-900" : "text-slate-600"}`}
+                  >
+                    From URL
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLinkModalTab("paste")}
+                    className={`px-3 py-1.5 text-xs font-bold rounded-lg ${linkModalTab === "paste" ? "bg-white shadow-sm text-slate-900" : "text-slate-600"}`}
+                  >
+                    Paste text
+                  </button>
+                </div>
+
+                {linkModalTab === "url" ? (
+                  <div className="space-y-3">
+                    <input
+                      type="url"
+                      value={recipeUrlInput}
+                      onChange={(e) => setRecipeUrlInput(e.target.value)}
+                      placeholder="https://example.com/recipe..."
+                      className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl"
+                    />
+                    {linkFetchError && (
+                      <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 space-y-2">
+                        <p>{linkFetchError}</p>
+                        <button
+                          type="button"
+                          onClick={() => setLinkModalTab("paste")}
+                          className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg"
+                        >
+                          Switch to Paste text
+                        </button>
+                      </div>
+                    )}
+                    <div className="flex justify-end gap-2">
+                      <button onClick={() => setShowLinkModal(false)} className="px-3 py-2 text-xs font-bold bg-slate-100 text-slate-700 rounded-xl">Cancel</button>
+                      <button onClick={handleExtractFromUrl} disabled={recipeLoading} className="px-4 py-2 text-xs font-bold bg-emerald-600 text-white rounded-xl disabled:opacity-50">
+                        {recipeLoading ? "Fetching..." : "Extract recipe"}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <textarea
+                      rows={7}
+                      value={recipePasteInput}
+                      onChange={(e) => setRecipePasteInput(e.target.value)}
+                      placeholder={"Paste recipe title and ingredients here...\n\nExample:\nGarlic Chicken\n- 2 lb chicken breast\n- 3 cloves garlic\n- 2 tbsp butter"}
+                      className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button onClick={() => setShowLinkModal(false)} className="px-3 py-2 text-xs font-bold bg-slate-100 text-slate-700 rounded-xl">Cancel</button>
+                      <button onClick={handleExtractFromPaste} disabled={recipeLoading} className="px-4 py-2 text-xs font-bold bg-emerald-600 text-white rounded-xl disabled:opacity-50">
+                        {recipeLoading ? "Extracting..." : "Extract & save"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 7. Make This Recipe Modal */}
+          {makeRecipeModal && (
+            <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl max-w-2xl w-full p-5 shadow-xl space-y-4 max-h-[88vh] flex flex-col">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-base font-extrabold text-slate-900">
+                    Do you need the ingredients for {makeRecipeModal.recipe.title}?
+                  </h3>
+                  <button onClick={() => setMakeRecipeModal(null)} className="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+                </div>
+
+                {makeRecipeModal.step === "ask" ? (
+                  <div className="space-y-4 py-2">
+                    <p className="text-sm text-slate-600">
+                      Choose <strong>Yes, check ingredients</strong> to review each item, turn <strong>Need</strong> ON for existing staples, and add missing ingredients to the right department.
+                    </p>
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <button
+                        onClick={() => {
+                          setRecipes((prev) => prev.map((r) => (r.id === makeRecipeModal.recipe.id ? { ...r, planned: true } : r)));
+                          setMakeRecipeModal(null);
+                          showToast(`Marked "${makeRecipeModal.recipe.title}" as planned`, "info");
+                        }}
+                        className="px-4 py-2 text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl"
+                      >
+                        No, I have everything
+                      </button>
+                      <button
+                        onClick={() => setMakeRecipeModal((prev) => ({ ...prev, step: "review" }))}
+                        className="px-4 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl"
+                      >
+                        Yes, check ingredients
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-2 text-xs font-bold">
+                      <button
+                        onClick={() => setMakeRecipeModal((prev) => ({ ...prev, rows: prev.rows.map((r) => ({ ...r, selected: true })) }))}
+                        className="px-2.5 py-1 bg-slate-100 rounded-lg"
+                      >
+                        Select all
+                      </button>
+                      <button
+                        onClick={() => setMakeRecipeModal((prev) => ({ ...prev, rows: prev.rows.map((r) => ({ ...r, selected: false })) }))}
+                        className="px-2.5 py-1 bg-slate-100 rounded-lg"
+                      >
+                        Select none
+                      </button>
+                    </div>
+                    <div className="overflow-y-auto flex-1 divide-y divide-slate-100 border border-slate-200 rounded-xl">
+                      {makeRecipeModal.rows.map((r) => (
+                        <div key={r.id} className="p-2.5 flex flex-wrap items-center gap-2 text-xs">
+                          <input
+                            type="checkbox"
+                            checked={r.selected}
+                            onChange={() =>
+                              setMakeRecipeModal((prev) => ({
+                                ...prev,
+                                rows: prev.rows.map((x) => (x.id === r.id ? { ...x, selected: !x.selected } : x))
+                              }))
+                            }
+                            className="w-4 h-4 accent-emerald-600 rounded"
+                          />
+                          <div className="flex-1 min-w-[140px]">
+                            <div className="font-bold text-slate-900">{r.name}</div>
+                            <span className={`inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                              r.status === "new" ? "bg-sky-50 text-sky-700" : r.status === "need_off" ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700"
+                            }`}>
+                              {r.status === "new" ? "New item" : r.status === "need_off" ? "On list (Need OFF — will turn ON)" : "Already on list (Need ON)"}
+                            </span>
+                          </div>
+                          <input
+                            type="text"
+                            value={r.qtyNote}
+                            onChange={(e) =>
+                              setMakeRecipeModal((prev) => ({
+                                ...prev,
+                                rows: prev.rows.map((x) => (x.id === r.id ? { ...x, qtyNote: e.target.value } : x))
+                              }))
+                            }
+                            placeholder="Qty / note"
+                            className="w-28 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg"
+                          />
+                          <select
+                            value={r.department}
+                            onChange={(e) =>
+                              setMakeRecipeModal((prev) => ({
+                                ...prev,
+                                rows: prev.rows.map((x) => (x.id === r.id ? { ...x, department: e.target.value } : x))
+                              }))
+                            }
+                            className="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg"
+                          >
+                            {departments.map((d) => <option key={d} value={d}>{d}</option>)}
+                          </select>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <button onClick={() => setMakeRecipeModal(null)} className="px-3 py-2 text-xs font-bold bg-slate-100 rounded-xl">Cancel</button>
+                      <button onClick={applyMakeRecipeUpdates} className="px-4 py-2 text-xs font-bold bg-emerald-600 text-white rounded-xl">Update Shopping List</button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 8. Shared Family Code Modal */}
+          {showShareModal && (
+            <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-base font-extrabold text-slate-900">Family Sync Code</h3>
+                  <button onClick={() => setShowShareModal(false)} className="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+                </div>
+                <p className="text-xs text-slate-600">Enter a shared family code to label your list. Local storage is active automatically.</p>
+                <input
+                  type="text"
+                  value={roomDraft}
+                  onChange={(e) => setRoomDraft(e.target.value.toUpperCase())}
+                  className="w-full px-3 py-2 text-sm font-mono font-bold bg-slate-50 border border-slate-300 rounded-xl"
+                />
+                <div className="flex justify-end gap-2">
+                  <button onClick={() => setShowShareModal(false)} className="px-3 py-2 text-xs font-bold bg-slate-100 rounded-xl">Cancel</button>
+                  <button
+                    onClick={() => {
+                      const next = roomDraft.trim() || "FAMILY";
+                      setRoomCode(next);
+                      safeSetStorage(ROOM_STORAGE_KEY, next);
+                      setShowShareModal(false);
+                      showToast(`Family code set to ${next}`);
+                    }}
+                    className="px-4 py-2 text-xs font-bold bg-sky-600 text-white rounded-xl"
+                  >
+                    Save code
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 9. Interactive Tabbed User Manual Modal */}
+          {showManualModal && (
+            <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl max-w-2xl w-full p-5 shadow-xl space-y-4 max-h-[88vh] flex flex-col">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-extrabold text-slate-900">User Manual</h3>
+                  <button type="button" onClick={() => setShowManualModal(false)} className="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+                </div>
+                <div className="flex flex-wrap gap-1.5 bg-slate-100 p-1 rounded-xl">
+                  {[
+                    ["start", "Setup"],
+                    ["apikey", "API Key"],
+                    ["list", "List & Stores"],
+                    ["recipes", "Recipes"],
+                    ["clear", "Clear / Reset"]
+                  ].map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => { setManualSection(id); setConfirmResetDefault(false); }}
+                      className={`px-3 py-1.5 text-xs font-bold rounded-lg transition ${
+                        manualSection === id ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className="overflow-y-auto text-sm text-slate-700 space-y-3 pr-1 flex-1">
+                  {manualSection === "start" && (
+                    <>
+                      <p><strong>Open in Chrome or Safari:</strong> Save <code>shopping_list.html</code> to your device and open it with <code>Ctrl+O</code> / <code>Cmd+O</code> or drag it into a browser tab.</p>
+                      <p><strong>Auto-saving:</strong> All items, stores, departments, recipes, and household members auto-save in browser storage under <code>shopping_list_app_v8</code>.</p>
+                    </>
+                  )}
+                  {manualSection === "apikey" && (
+                    <>
+                      <p>1. Visit <strong>aistudio.google.com/app/apikey</strong> and sign in with Google.</p>
+                      <p>2. Click <strong>Create API key</strong> and copy the key (starts with <code>AIza...</code>).</p>
+                      <p>3. Click <strong>API Key</strong> in the header, paste it, and click <strong>Save key</strong>. Look for the green <strong>API Key ✓</strong> badge.</p>
+                    </>
+                  )}
+                  {manualSection === "list" && (
+                    <>
+                      <p>Use <strong>Filter by store</strong> pills or the dropdown to jump straight to one store without scrolling.</p>
+                      <p>Checking an item's <strong>Done</strong> box automatically flips it to <strong>Not needed</strong> (crossed off). Use <strong>Only what I need</strong> to hide items you don't need.</p>
+                      <p>Use <strong>Departments</strong>, <strong>Stores</strong>, and <strong>Manage names</strong> (under Other household members) to add or delete options anytime.</p>
+                    </>
+                  )}
+                  {manualSection === "recipes" && (
+                    <>
+                      <p>In <strong>Meal plan</strong>, upload a recipe photo, import from a URL, or use <strong>Paste text</strong> if a website returns a 423 Locked error.</p>
+                      <p>Tap <strong>Make this recipe</strong> on any saved recipe to check ingredients, turn <strong>Need</strong> ON for existing staples, and add missing items to the right department.</p>
+                    </>
+                  )}
+                  {manualSection === "clear" && (
+                    <div className="space-y-3">
+                      <p><strong>In-app:</strong> Click <strong>Uncheck all</strong> to clear checkmarks, or <strong>Clear checked items</strong> to delete checked rows.</p>
+                      <div className="space-y-1.5">
+                        <p className="font-bold text-xs uppercase text-slate-500">Copyable prompts for chat resets:</p>
+                        {[
+                          "Clear all checked items from my shopping list and leave unchecked items intact.",
+                          "Turn Need OFF for every item on my shopping list so I can start a fresh trip.",
+                          "Reset the shopping list to a completely blank list, keeping my departments, stores, and recipes."
+                        ].map((promptText, idx) => (
+                          <div key={idx} className="flex items-center justify-between gap-2 p-2 bg-slate-50 border border-slate-200 rounded-xl text-xs">
+                            <span className="italic">{promptText}</span>
+                            <button
+                              type="button"
+                              onClick={() => { copyTextFallback(promptText); showToast("Prompt copied!"); }}
+                              className="px-2 py-1 bg-white border border-slate-300 rounded-lg font-bold shrink-0"
+                            >
+                              Copy
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="pt-2 border-t border-slate-200">
+                        {!confirmResetDefault ? (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmResetDefault(true)}
+                            className="px-3 py-2 text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl"
+                          >
+                            Reset to default list
+                          </button>
+                        ) : (
+                          <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl space-y-2">
+                            <p className="text-xs font-bold text-rose-800">Are you sure? This restores all 97 seeded items and default departments/stores/recipes.</p>
+                            <div className="flex gap-2">
+                              <button onClick={handleResetToDefault} className="px-3 py-1.5 text-xs font-bold bg-rose-600 text-white rounded-lg">Yes, reset now</button>
+                              <button onClick={() => setConfirmResetDefault(false)} className="px-3 py-1.5 text-xs font-bold bg-white border border-slate-300 rounded-lg">Cancel</button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <div className="flex justify-end">
+                  <button type="button" onClick={() => setShowManualModal(false)} className="px-4 py-2 text-xs font-bold bg-slate-900 text-white rounded-xl">Done</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Floating Toast Notification Banner */}
+          {toast && (
+            <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-2xl shadow-lg text-xs font-bold flex items-center gap-2 transition-all bg-slate-900 text-white">
+              <span className={`w-2 h-2 rounded-full ${toast.type === "error" ? "bg-rose-400" : toast.type === "info" ? "bg-sky-400" : "bg-emerald-400"}`}></span>
+              <span>{toast.message}</span>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(
+      <ErrorBoundary>
+        <ShoppingListApp />
+      </ErrorBoundary>
+    );
+  </script>
+</body>
+</html>
