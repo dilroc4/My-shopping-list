@@ -1156,7 +1156,7 @@
       };
 
       /* =======================================================================
-         12. GEMINI API KEY & RECIPE / RECEIPT CALLS (gemini-2.5-flash)
+         12. GEMINI API KEY & RECIPE / RECEIPT CALLS (gemini-3.5-flash-lite)
          ======================================================================= */
       const saveApiKey = () => {
         const trimmed = apiKeyInput.trim();
@@ -1176,7 +1176,7 @@
       const callGeminiJson = async (parts) => {
         const activeKey = (geminiKey || safeGetStorage(API_KEY_STORAGE) || "").trim();
         if (!activeKey) throw new Error("NO_API_KEY");
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(activeKey)}`;
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(activeKey)}`;
         const resp = await fetch(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
